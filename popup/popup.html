@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MediaScope — Universal Media Inspector</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top Header -->
+    <header class="app-header">
+      <div class="brand-group">
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="8"></circle>
+            <path d="M12 2v3M12 19v3M2 12h3M19 12h3"></path>
+            <polygon points="10 8.5 16 12 10 15.5 10 8.5" fill="currentColor" stroke="none"></polygon>
+          </svg>
+        </div>
+        <div class="brand-meta">
+          <div class="brand-title-row">
+            <h1 class="brand-name">MediaScope</h1>
+            <span id="scopeBadge" class="badge badge-scope" title="Current permission scope">Active Tab</span>
+            <span id="frameBadge" class="badge badge-neutral hidden" title="Accessible frames scanned"></span>
+          </div>
+          <p id="pageOriginText" class="page-origin" title="">Inspecting current tab…</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <button id="rescanBtn" class="btn btn-secondary btn-sm" type="button" title="Rescan current page (R)">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <polyline points="23 4 23 10 17 10"></polyline>
+            <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+          </svg>
+          <span>Rescan</span>
+        </button>
+
+        <button id="downloadsBtn" class="btn btn-secondary btn-sm" type="button" aria-expanded="false" aria-controls="downloadsDrawer" title="Download queue & history">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="7 10 12 15 17 10"></polyline>
+            <line x1="12" y1="15" x2="12" y2="3"></line>
+          </svg>
+          <span>Downloads</span>
+          <span id="downloadsCountBadge" class="pill-count hidden">0</span>
+        </button>
+
+        <button id="expandTabBtn" class="btn btn-icon btn-sm" type="button" title="Open MediaScope in a full browser tab" aria-label="Open in full browser tab">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M15 3h6v6"></path>
+            <path d="M10 14L21 3"></path>
+            <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+          </svg>
+        </button>
+
+        <button id="settingsBtn" class="btn btn-icon btn-sm" type="button" aria-expanded="false" aria-controls="settingsDrawer" title="Settings & Permissions" aria-label="Settings and Permissions">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.04 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Permission / Frame Info Banner (shown conditionally) -->
+    <div id="infoBanner" class="info-banner hidden" role="status">
+      <div class="info-banner-text" id="infoBannerText"></div>
+      <div class="info-banner-actions">
+        <button id="grantAccessBannerBtn" class="btn btn-primary btn-xs hidden" type="button">Unlock Full Access</button>
+        <button id="dismissBannerBtn" class="btn btn-ghost btn-xs" type="button" aria-label="Dismiss notice">Dismiss</button>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs & Filter Toolbar -->
+    <section class="toolbar" aria-label="Media filtering and sorting">
+      <div class="tabs-row">
+        <nav class="category-tabs" role="tablist" aria-label="Media categories">
+          <button class="tab-btn active" role="tab" aria-selected="true" data-category="all" type="button">
+            All <span class="tab-count" data-count-for="all">0</span>
+          </button>
+          <button class="tab-btn" role="tab" aria-selected="false" data-category="image" type="button">
+            Images <span class="tab-count" data-count-for="image">0</span>
+          </button>
+          <button class="tab-btn" role="tab" aria-selected="false" data-category="video" type="button">
+            Videos <span class="tab-count" data-count-for="video">0</span>
+          </button>
+          <button class="tab-btn" role="tab" aria-selected="false" data-category="audio" type="button">
+            Audio <span class="tab-count" data-count-for="audio">0</span>
+          </button>
+          <button class="tab-btn" role="tab" aria-selected="false" data-category="other" type="button">
+            Other <span class="tab-count" data-count-for="other">0</span>
+          </button>
+        </nav>
+
+        <div class="quick-chips">
+          <button id="gifQuickBtn" class="chip-btn" type="button" aria-pressed="false" title="Filter GIFs only">GIFs</button>
+          <button id="dedupToggleBtn" class="chip-btn active" type="button" aria-pressed="true" title="Toggle exact URL deduplication">Dedup</button>
+        </div>
+      </div>
+
+      <div class="filters-row">
+        <div class="search-box">
+          <svg class="search-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input id="searchInput" type="search" placeholder="Search URL, filename, alt, type… (/)" aria-label="Search media resources">
+        </div>
+
+        <select id="formatFilter" class="select-ctrl" aria-label="Filter by file format">
+          <option value="all">All Formats</option>
+          <option value="gif">GIF</option>
+          <option value="png">PNG / APNG</option>
+          <option value="jpg">JPEG</option>
+          <option value="webp">WebP</option>
+          <option value="avif">AVIF</option>
+          <option value="svg">SVG</option>
+          <option value="mp4">MP4</option>
+          <option value="webm">WebM</option>
+          <option value="hls">HLS (.m3u8)</option>
+          <option value="dash">DASH (.mpd)</option>
+          <option value="mp3">MP3</option>
+          <option value="audio-other">Other Audio</option>
+          <option value="pdf">PDF Documents</option>
+          <option value="data-blob">Data / Blob</option>
+        </select>
+
+        <select id="sourceFilter" class="select-ctrl" aria-label="Filter by discovery source">
+          <option value="all">All Sources</option>
+          <option value="dom">DOM Elements</option>
+          <option value="picture">Picture / Srcset</option>
+          <option value="css">CSS Styles</option>
+          <option value="performance">Performance API</option>
+          <option value="network">Network Stream</option>
+          <option value="meta">Meta / JSON-LD</option>
+          <option value="iframe">Iframes</option>
+          <option value="manifest">Manifest / Script</option>
+        </select>
+
+        <select id="sizeFilter" class="select-ctrl" aria-label="Filter by dimensions or size">
+          <option value="all">Any Size</option>
+          <option value="dim:hide-tiny">Hide tiny (&lt; 48px)</option>
+          <option value="dim:medium">Medium (&ge; 200px)</option>
+          <option value="dim:hd">HD+ (&ge; 720px)</option>
+          <option value="bytes:102400">Size &ge; 100 KB</option>
+          <option value="bytes:1048576">Size &ge; 1 MB</option>
+        </select>
+
+        <select id="sortSelect" class="select-ctrl" aria-label="Sort media">
+          <option value="order">Discovery Order</option>
+          <option value="size-desc">Size (Largest)</option>
+          <option value="size-asc">Size (Smallest)</option>
+          <option value="resolution-desc">Resolution (Highest)</option>
+          <option value="resolution-asc">Resolution (Lowest)</option>
+          <option value="name-asc">Name (A–Z)</option>
+          <option value="name-desc">Name (Z–A)</option>
+          <option value="type-asc">Format</option>
+        </select>
+      </div>
+    </section>
+
+    <!-- Selection & Batch Action Bar -->
+    <div class="batch-bar" aria-label="Selection and batch actions">
+      <div class="batch-left">
+        <button id="selectAllBtn" class="btn btn-ghost btn-xs" type="button">Select Visible</button>
+        <button id="deselectAllBtn" class="btn btn-ghost btn-xs hidden" type="button">Deselect All</button>
+        <button id="invertSelectionBtn" class="btn btn-ghost btn-xs" type="button">Invert</button>
+        <span id="resultsSummary" class="results-summary">0 items</span>
+      </div>
+
+      <div class="batch-right">
+        <button id="copySelectedBtn" class="btn btn-secondary btn-xs hidden" type="button">Copy URLs (<span id="copySelCount">0</span>)</button>
+        <button id="downloadSelectedBtn" class="btn btn-primary btn-xs hidden" type="button">
+          Download Selected (<span id="dlSelCount">0</span>)
+        </button>
+      </div>
+    </div>
+
+    <!-- Main Workspace Area (Gallery + Responsive Side Inspector) -->
+    <div class="workspace-body">
+      <main id="galleryContainer" class="gallery-container" tabindex="-1">
+        <!-- Loading State -->
+        <div id="loadingState" class="state-loading hidden" aria-live="polite">
+          <div class="skeleton-grid">
+            <div class="skeleton-card"></div>
+            <div class="skeleton-card"></div>
+            <div class="skeleton-card"></div>
+            <div class="skeleton-card"></div>
+            <div class="skeleton-card"></div>
+            <div class="skeleton-card"></div>
+          </div>
+          <p class="loading-caption">Scanning DOM, CSS, resource timing, frames, and manifests…</p>
+        </div>
+
+        <!-- Empty / Error State -->
+        <div id="emptyState" class="state-empty hidden" role="status">
+          <div class="empty-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" stroke-width="1.5">
+              <rect x="3" y="3" width="18" height="18" rx="3"></rect>
+              <circle cx="8.5" cy="8.5" r="1.5"></circle>
+              <polyline points="21 15 16 10 5 21"></polyline>
+            </svg>
+          </div>
+          <h2 id="emptyTitle" class="empty-title">No media detected</h2>
+          <p id="emptyMessage" class="empty-message">Try scrolling the page or playing embedded media, then rescan.</p>
+          <div class="empty-actions">
+            <button id="emptyResetBtn" class="btn btn-secondary btn-sm hidden" type="button">Reset Filters</button>
+            <button id="emptyRescanBtn" class="btn btn-primary btn-sm" type="button">Rescan Page</button>
+          </div>
+        </div>
+
+        <!-- Gallery Grid -->
+        <div id="mediaGrid" class="media-grid" role="region" aria-label="Detected media gallery"></div>
+
+        <!-- Load More Chunk Control -->
+        <div id="loadMoreWrap" class="load-more-wrap hidden">
+          <button id="loadMoreBtn" class="btn btn-secondary btn-sm" type="button">Show more items</button>
+        </div>
+      </main>
+
+      <!-- Resource Inspector Drawer -->
+      <aside id="inspectorDrawer" class="drawer inspector-drawer hidden" aria-label="Detailed resource inspector">
+        <div class="drawer-header">
+          <h2 class="drawer-title">Resource Inspector</h2>
+          <button id="closeInspectorBtn" class="btn btn-icon btn-xs" type="button" aria-label="Close inspector (Esc)">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+
+        <div id="inspectorContent" class="drawer-body"></div>
+      </aside>
+
+      <!-- Downloads Drawer Overlay -->
+      <aside id="downloadsDrawer" class="drawer overlay-drawer hidden" aria-label="Download manager">
+        <div class="drawer-header">
+          <div>
+            <h2 class="drawer-title">Downloads Queue</h2>
+            <p id="downloadsSubtitle" class="drawer-subtitle">0 tasks</p>
+          </div>
+          <div class="drawer-header-actions">
+            <button id="clearFinishedBtn" class="btn btn-ghost btn-xs" type="button">Clear History</button>
+            <button id="closeDownloadsBtn" class="btn btn-icon btn-xs" type="button" aria-label="Close downloads panel">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <line x1="18" y1="6" x2="6" y2="18"></line>
+                <line x1="6" y1="6" x2="18" y2="18"></line>
+              </svg>
+            </button>
+          </div>
+        </div>
+        <div id="downloadsList" class="drawer-body downloads-list"></div>
+      </aside>
+
+      <!-- Settings & Permissions Drawer Overlay -->
+      <aside id="settingsDrawer" class="drawer overlay-drawer hidden" aria-label="Settings and permissions">
+        <div class="drawer-header">
+          <div>
+            <h2 class="drawer-title">Settings &amp; Permissions</h2>
+            <p class="drawer-subtitle">Local storage only — zero telemetry</p>
+          </div>
+          <button id="closeSettingsBtn" class="btn btn-icon btn-xs" type="button" aria-label="Close settings">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+
+        <div class="drawer-body settings-body">
+          <div class="settings-section">
+            <h3 class="settings-heading">Download Options</h3>
+
+            <label class="field-label" for="settingSubfolder">
+              Save Subfolder (inside Chrome Downloads)
+              <input id="settingSubfolder" class="text-input" type="text" placeholder="MediaScope">
+            </label>
+
+            <label class="toggle-row" for="settingGroupByDomain">
+              <span>Group downloads into domain subfolders</span>
+              <input id="settingGroupByDomain" type="checkbox">
+            </label>
+
+            <label class="field-label" for="settingConflictAction">
+              Filename Conflict Behavior
+              <select id="settingConflictAction" class="select-ctrl full-width">
+                <option value="uniquify">Auto-rename (uniquify)</option>
+                <option value="overwrite">Overwrite existing</option>
+                <option value="prompt">Prompt Save As</option>
+              </select>
+            </label>
+
+            <label class="field-label" for="settingConcurrency">
+              Concurrent Batch Downloads (1–6)
+              <input id="settingConcurrency" class="text-input" type="number" min="1" max="6" step="1">
+            </label>
+          </div>
+
+          <div class="settings-section">
+            <h3 class="settings-heading">Discovery &amp; Metadata</h3>
+
+            <label class="toggle-row" for="settingAutoProbe">
+              <span>Auto-probe HTTP headers (HEAD) for missing size/type</span>
+              <input id="settingAutoProbe" type="checkbox">
+            </label>
+
+            <label class="toggle-row" for="settingAutoManifest">
+              <span>Auto-parse detected HLS/DASH manifests</span>
+              <input id="settingAutoManifest" type="checkbox">
+            </label>
+
+            <label class="toggle-row" for="settingIncludeData">
+              <span>Include inline data: URIs</span>
+              <input id="settingIncludeData" type="checkbox">
+            </label>
+
+            <label class="toggle-row" for="settingIncludeBlob">
+              <span>Include blob: stream URLs</span>
+              <input id="settingIncludeBlob" type="checkbox">
+            </label>
+
+            <label class="toggle-row" for="settingHideTiny">
+              <span>Hide tiny icons (&lt; 32px) by default</span>
+              <input id="settingHideTiny" type="checkbox">
+            </label>
+          </div>
+
+          <div class="settings-section">
+            <h3 class="settings-heading">Host Permissions</h3>
+            <p class="settings-hint">
+              MediaScope starts with minimal <code>activeTab</code> permission. Granting optional all-hosts access unlocks cross-origin iframe DOM scanning, CORS-free <code>HEAD</code> size/MIME probes, and external CDN manifest parsing.
+            </p>
+            <div class="permission-box">
+              <div>
+                <strong id="permStatusLabel">Minimal (Active Tab)</strong>
+                <div id="permStatusSub" class="perm-sub">Cross-origin frames &amp; non-CORS headers restricted</div>
+              </div>
+              <button id="togglePermissionBtn" class="btn btn-primary btn-sm" type="button">Grant Full Access</button>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <!-- Live Status Toast -->
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  </div>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>
